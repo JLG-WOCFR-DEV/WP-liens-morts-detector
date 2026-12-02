@@ -73,6 +73,7 @@ require_once BLC_PLUGIN_PATH . 'includes/blc-notification-payloads.php';
 require_once BLC_PLUGIN_PATH . 'includes/blc-utils.php';
 require_once BLC_PLUGIN_PATH . 'includes/blc-settings-fields.php';
 require_once BLC_PLUGIN_PATH . 'includes/blc-admin-pages.php';
+require_once BLC_PLUGIN_PATH . 'includes/blc-page-corrections.php';
 require_once BLC_PLUGIN_PATH . 'includes/blc-reports.php';
 require_once BLC_PLUGIN_PATH . 'includes/class-blc-links-list-table.php';
 require_once BLC_PLUGIN_PATH . 'includes/class-blc-images-list-table.php';
@@ -1795,6 +1796,21 @@ function blc_ajax_recheck_link_callback() {
     }
 
     $normalized_url = $stored_url;
+    if (($_POST['check_saved_content'] ?? '') === '1') {
+        if (!$post || !blc_current_user_can_view_reports()) {
+            wp_send_json_error(['message' => __('Permissions insuffisantes.', 'liens-morts-detector-jlg')], BLC_HTTP_FORBIDDEN);
+        }
+
+        $normalized_url = blc_normalize_link_url($stored_url, home_url('/'), null, get_permalink($post));
+        if ($normalized_url === '') {
+            wp_send_json_error(['message' => __('Cette adresse ne peut pas être vérifiée.', 'liens-morts-detector-jlg')], BLC_HTTP_BAD_REQUEST);
+        }
+        if (blc_saved_content_contains_link($post, $normalized_url) === false) {
+            wp_send_json_success([
+                'message' => __('Cette adresse est absente du contenu enregistré. Le prochain scan actualisera le rapport et contrôlera les nouvelles adresses.', 'liens-morts-detector-jlg'),
+            ]);
+        }
+    }
 
     $timeout_constraints = blc_get_request_timeout_constraints();
     $head_limits         = $timeout_constraints['head'];
